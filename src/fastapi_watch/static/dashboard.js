@@ -281,6 +281,17 @@
   }
 
   /**
+   * True if *query* (already trimmed and lower-cased) is empty or occurs in
+   * any of *texts*, case-insensitively.  The filter box matches a probe's
+   * description as well as its name, so "/users" finds the route probe for
+   * GET /users/{id} however the probe is named.
+   */
+  function matchesSearch(query, texts) {
+    if (!query) return true;
+    return texts.some(function (text) { return (text || '').toLowerCase().indexOf(query) !== -1; });
+  }
+
+  /**
    * An empty probe-name -> points map.  No prototype: a probe may be named
    * "constructor" or "__proto__", which on a plain object would find (or
    * replace) Object.prototype members instead of that probe's points.
@@ -329,7 +340,7 @@
     retentionMs: retentionMs, slimRoutes: slimRoutes, series: series,
     gapThreshold: gapThreshold, pathD: pathD, areaD: areaD, segments: segments, transitions: transitions,
     nearest: nearest, heldSince: heldSince, fmtDuration: fmtDuration, fmtValue: fmtValue,
-    topRoutes: topRoutes, statusSentence: statusSentence, retryDelayMs: retryDelayMs,
+    topRoutes: topRoutes, matchesSearch: matchesSearch, statusSentence: statusSentence, retryDelayMs: retryDelayMs,
     tokenExpired: tokenExpired, renewUrl: renewUrl, newestTime: newestTime, newHistory: newHistory, pointsOf: pointsOf, RANGES: RANGES, MAX_POINTS: MAX_POINTS,
     TOP_ROUTES: TOP_ROUTES, RETRY_MAX_MS: RETRY_MAX_MS,
   };
@@ -577,15 +588,17 @@
     Object.keys(history).forEach(function (name) {
       if (!source && history[name].some(function (p) { return p.routes; })) source = name;
     });
-    if (!source) { section.hidden = true; return; }
-    section.hidden = false;
-    var points = history[source];
+    var points = source ? history[source] : [];
+    // The filter box narrows the routes too, so "/orders" shows that route's graph.
+    var paths = topRoutes(points, TOP_ROUTES).filter(function (path) { return matchesSearch(searchQuery, [path]); });
+    section.hidden = paths.length === 0;
+    if (section.hidden) return;
     var heading = doc.createElement('h2');
     heading.className = 'section-title';
     heading.textContent = 'Routes by traffic (' + source + ')';
     section.appendChild(heading);
     var maxGap = gapThreshold(points);
-    topRoutes(points, 8).forEach(function (path) {
+    paths.forEach(function (path) {
       var row = doc.createElement('div');
       row.className = 'board-row';
       var gutter = doc.createElement('div');
@@ -697,7 +710,7 @@
     doc.querySelectorAll('.probe-card, .lane').forEach(function (card) {
       var tags = (card.getAttribute('data-tags') || '').split(',').filter(Boolean);
       var tagOk = activeTags.size === 0 || tags.some(function (t) { return activeTags.has(t); });
-      var searchOk = !searchQuery || (card.getAttribute('data-name') || '').toLowerCase().indexOf(searchQuery) !== -1;
+      var searchOk = matchesSearch(searchQuery, [card.getAttribute('data-name'), card.getAttribute('data-description')]);
       card.style.display = tagOk && searchOk ? '' : 'none';
     });
     render();

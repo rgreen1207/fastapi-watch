@@ -456,6 +456,25 @@ def test_empty_routes_breakdown_renders_dash():
     assert '<table class="routes-table">' not in markup
 
 
+def test_routes_section_comes_before_the_probe_cards():
+    # With many probes the cards run thousands of pixels; routes placed after
+    # them were out of sight.
+    html = render_dashboard(_report_with_routes({"/a": {"request_count": 1}}), stream_url="/s")
+    assert html.index('class="tape"') < html.index('id="routes"') < html.index('id="probe-summary"')
+
+
+def test_lanes_and_cards_carry_the_description_for_the_filter():
+    probe = ProbeResult(name="get_user", status=ProbeStatus.NO_DATA, description='GET /users/{id} "x" <b>')
+    html = render_dashboard(HealthReport.from_results([probe]), stream_url="/s")
+    attr = 'data-description="GET /users/{id} &quot;x&quot; &lt;b&gt;"'
+    assert html.count(attr) == 2  # the lane and the card
+
+
+def test_probe_without_description_gets_an_empty_attribute():
+    html = render_dashboard(_make_report(), stream_url="/s")
+    assert html.count('data-description=""') == 2
+
+
 def test_summary_has_an_id_and_live_update_hooks():
     html = render_dashboard(HealthReport.from_results([]), stream_url="/s")
     assert 'id="probe-summary"' in html

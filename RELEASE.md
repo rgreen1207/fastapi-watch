@@ -2,7 +2,7 @@
 
 ## v1.8.3
 
-**Background polling without a dashboard open, and an app's own health-check route kept out of request metrics.** Both are opt-in; nothing changes until you pass the new arguments.
+**Background polling without a dashboard open, an app's own health-check route kept out of request metrics, and per-route metrics you can find on the dashboard.** The two new arguments are opt-in; nothing changes until you pass them.
 
 ### Upgrading: what you may see change
 
@@ -10,6 +10,8 @@ No breaking changes. Both additions are keyword arguments that default to the ol
 
 - **History, graphs and alerts keep up with nobody watching.** `/health/history` gains an entry per probe every `poll_interval_ms`, around the clock, so it fills to `history_size` and stays there (120 results per probe by default).
 - **Every probe's check runs on schedule.** Passive probes (route, request-metrics, `HttpProbe`, `RedisProbe`, the database and `SMTPProbe` probes) only snapshot what they already collected. A probe that opens its own connection (`TCPProbe`, `KafkaProbe`, `MemcachedProbe`, `RabbitMQProbe`, `CeleryProbe`, or a custom `BaseProbe`) now does so every interval, not only while a stream is open.
+
+- **The dashboard's layout changes for everyone.** "Routes by traffic" now sits directly under the status lanes instead of after every probe row, and the filter box also matches probe descriptions and route paths, so typing a path such as `/users` finds its probe and its route graph.
 
 ### What's New
 
@@ -22,6 +24,17 @@ Polls are not traffic: no probe makes a request to the app, and `RequestMetricsM
 #### `RequestMetricsMiddleware(exclude_paths=...)`
 
 The registry's own routes were never counted, but an app's own health-check route (`/health`, `/healthz`) was, so a load balancer checking every few seconds showed up as traffic and diluted latency and error rates. `exclude_paths` takes fnmatch globs matched against the per-route key and drops matching requests from the aggregate and the per-route breakdown. It works with `per_route=False` too.
+
+### Bug Fixes
+
+#### Dashboard: per-route metrics were out of sight on dashboards with many probes
+
+"Routes by traffic" was the last section of the page, after every probe row. An app with a few dozen route probes, most of them `no_data` until their first request, pushed it thousands of pixels down, so the per-route latency, error rate and throughput looked missing. It now sits directly under the status lanes.
+
+#### Dashboard: the filter box ignored route paths
+
+The filter matched only probe names. A route probe is named after its handler (`get_user`), and its path appears only in its description (`GET /users/{user_id}`), so typing a path matched nothing. The filter now matches a probe's description as well as its name, and narrows the routes section to paths that contain the text.
+
 
 ## v1.8.1
 

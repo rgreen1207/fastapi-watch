@@ -70,6 +70,10 @@ The page stays light however much a probe reports: it embeds only the fields its
 
 **Status over time** — one lane per probe, colored by status, with a tick at every state change. Gaps in the data are left blank rather than drawn as healthy.
 
+**Routes** — when `RequestMetricsProbe` runs with `per_route=True`, the eight busiest route templates get their own p95 latency graph, with current p95, error rate, and throughput alongside. They sit directly under the status lanes, ahead of the probe rows.
+
+**Filter** — the box next to the time range narrows the lanes and probe rows to probes whose name or description contains the text, and the routes to paths that contain it, ignoring case. A route probe's description is its method and path, so `/users` finds `GET /users/{user_id}` whatever the probe is named. The tag buttons narrow lanes and probe rows by tag.
+
 **Probe rows** — the probe's name, description, tags, status, current latency, and any error on the left; on the right, the graphs its results support:
 
 | Graph | Shown for | Series |
@@ -81,8 +85,6 @@ The page stays light however much a probe reports: it embeds only the fields its
 | Throughput | probes reporting `requests_per_minute` | requests |
 
 Each multi-series graph has a legend and labels every line at its right end, and the percentile lines differ by dash pattern as well as color, so they stay distinguishable for color-blind viewers. "All fields" expands the probe's full details table.
-
-**Routes** — when `RequestMetricsProbe` runs with `per_route=True`, the eight busiest route templates get their own p95 latency graph, with current p95, error rate, and throughput alongside.
 
 **Crosshair** — hovering any graph shows the same moment on every graph, with that graph's values in a tooltip.
 
