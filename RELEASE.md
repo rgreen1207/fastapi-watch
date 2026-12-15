@@ -1,6 +1,6 @@
 # Release Notes
 
-## v1.8.3
+## v1.8.2
 
 **Background polling without a dashboard open, an app's own health-check route kept out of request metrics, and per-route metrics you can find on the dashboard.** The two new arguments are opt-in; nothing changes until you pass them.
 
