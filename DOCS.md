@@ -96,6 +96,14 @@ Each multi-series graph has a legend and labels every line at its right end, and
 
 Probes on the registry-wide `poll_interval_ms` are polled while at least one SSE client is connected; the loop stops when the last one disconnects. Probes with their own `poll_interval_ms` poll in the background regardless, starting at `set_started()` (or at the first health request, if `set_started()` was called outside a running event loop).
 
+Pass `poll_when_idle=True` to poll every probe in the background, so history and alerts keep up while nobody has the dashboard open:
+
+```python
+registry = HealthRegistry(app, poll_interval_ms=30_000, poll_when_idle=True)
+```
+
+It is off by default because it runs every probe's check on schedule, around the clock: leave it off if a probe calls a service you would rather not hit that often. Passive, route and request-metrics probes only snapshot what they already collected, so polling them costs microseconds and sends no requests. A poll is never counted as traffic: no probe makes a request to the app, and requests to the registry's own routes are left out of `RequestMetricsMiddleware`. In single-fetch mode (`poll_interval_ms=None`) it has no effect.
+
 Each event is a JSON-encoded health report on a `data:` line:
 
 ```
@@ -1078,6 +1086,7 @@ Pass the **app** to `RequestMetricsProbe`. Starlette builds middleware instances
 | `ema_alpha` | `0.1` | EMA smoothing factor, in `(0, 1]` |
 | `min_error_status` | `500` | Status codes counted as errors (`500` = 5xx only; `400` = 4xx and 5xx) |
 | `max_routes` | `500` | Most per-route entries kept; further routes share one `"<other>"` entry. Must be positive |
+| `exclude_paths` | `None` | Route templates not counted at all, neither in the aggregate nor per route: fnmatch globs matched against the per-route key (`["/health", "/internal/*", "<unmatched>"]`). For the app's own health-check routes, so a load balancer's checks are not traffic. The registry's own routes are never counted |
 
 **`RequestMetricsProbe` args:**
 
@@ -1726,7 +1735,7 @@ The endpoint is subject to the same `auth` as all other health endpoints.
 | `app` | `FastAPI` | required | FastAPI application instance |
 | `prefix` | `str` | `"/health"` | URL prefix for all health endpoints |
 | `tags` | `list[str]` | `["health"]` | OpenAPI tags applied to all routes |
-| `poll_interval_ms` | `int \| None` | `60000` | Re-run interval (ms) while SSE clients are connected. `0`/`None` = on-demand. Min `1000`. |
+| `poll_interval_ms` | `int \| None` | `60000` | Re-run interval (ms) while SSE clients are connected (always, with `poll_when_idle`). `0`/`None` = on-demand. Min `1000`. |
 | `logger` | `logging.Logger \| None` | `None` | Logger for warnings and probe exceptions |
 | `grace_period_ms` | `int` | `0` | Hold `/ready` as "starting" for this many ms after startup |
 | `history_size` | `int` | `120` | Max results per probe. With a custom `storage`, sent to its `configure()` (with the next three) only when at least one of the four is passed; otherwise the backend keeps its own values. See [Retention settings](#retention-settings) |
@@ -1746,6 +1755,7 @@ The endpoint is subject to the same `auth` as all other health endpoints.
 | `dashboard` | `bool \| Callable \| Path` | `True` | `True` = built-in dashboard; `False` = disabled; Callable = custom renderer `(report) -> str` (or `(report, maintenance) -> str` to also receive the maintenance flag); `.html`/`.htm` file path = served as-is. `.py` files are rejected. |
 | `serve_routes` | `bool` | `True` | `True` = register all health endpoints on the app. `False` = skip route registration entirely — use `get_report()` to expose status on your own endpoint. |
 | `include_in_schema` | `bool` | `False` | Keyword-only. List the health endpoints in the app's OpenAPI schema and `/docs`. Hidden by default: they are operational endpoints, not part of your API. |
+| `poll_when_idle` | `bool` | `False` | Keyword-only. Also poll probes on the registry-wide interval when no SSE client is connected. See [Live streaming](#live-streaming). No effect when `poll_interval_ms` is `None` |
 | `circuit_breaker` | `bool` | `True` | Enable/disable circuit breaker |
 | `circuit_breaker_threshold` | `int` | `5` | Consecutive failures before circuit opens |
 | `circuit_breaker_cooldown_ms` | `int` | `600000` | Cooldown before probe is retried (10 min) |

@@ -311,6 +311,70 @@ async def test_background_polling_not_restarted_after_shutdown():
 
 
 # ---------------------------------------------------------------------------
+# poll_when_idle: registry-interval probes poll without a stream client too
+# ---------------------------------------------------------------------------
+
+@pytest.mark.asyncio
+async def test_poll_when_idle_polls_registry_interval_probes_without_clients():
+    registry = HealthRegistry(FastAPI(), poll_interval_ms=1000, poll_when_idle=True)
+    probe = _Counting()  # no interval of its own
+    registry.add(probe)
+    registry.set_started()
+    try:
+        assert registry._poll_task is not None and not registry._poll_task.done()
+        await asyncio.sleep(1.2)  # no stream client, no requests
+        assert probe.calls >= 2
+    finally:
+        await registry._shutdown()
+
+
+@pytest.mark.asyncio
+async def test_poll_when_idle_has_no_effect_in_single_fetch_mode():
+    registry = HealthRegistry(FastAPI(), poll_interval_ms=None, poll_when_idle=True)
+    registry.add(_Counting())
+    registry.set_started()
+    await registry.get_report()
+    assert registry._poll_task is None
+
+
+@pytest.mark.asyncio
+async def test_poll_when_idle_keeps_polling_after_the_last_client_leaves():
+    registry = HealthRegistry(FastAPI(), poll_interval_ms=1000, poll_when_idle=True)
+    registry.add(_Counting())
+    try:
+        await registry._on_connect()
+        task = registry._poll_task
+        await registry._on_disconnect()
+        assert registry._poll_task is task and not task.done()
+    finally:
+        await registry._shutdown()
+
+
+@pytest.mark.asyncio
+async def test_poll_when_idle_follows_set_poll_interval():
+    registry = HealthRegistry(FastAPI(), poll_interval_ms=None, poll_when_idle=True)
+    registry.add(_Counting())
+    registry.set_started()
+    assert registry._poll_task is None
+    try:
+        registry.set_poll_interval(1000)
+        assert registry._poll_task is not None and not registry._poll_task.done()
+        registry.set_poll_interval(None)
+        assert registry._poll_task is None
+    finally:
+        await registry._shutdown()
+
+
+@pytest.mark.asyncio
+async def test_without_poll_when_idle_polling_stops_with_the_last_client():
+    registry = HealthRegistry(FastAPI(), poll_interval_ms=1000)
+    registry.add(_Counting())
+    await registry._on_connect()
+    await registry._on_disconnect()
+    assert registry._poll_task is None
+
+
+# ---------------------------------------------------------------------------
 # A probe failing on its first check alerts
 # ---------------------------------------------------------------------------
 

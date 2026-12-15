@@ -1076,20 +1076,20 @@ def test_is_probe_not_due_before_interval():
     assert registry._is_probe_due(probe, now=1005.0) is False
 
 
-def test_has_custom_intervals_true():
+def test_polls_in_background_true():
     app = FastAPI()
     registry = HealthRegistry(app)
     probe = NoOpProbe(name="mem")
     probe.poll_interval_ms = 5_000
     registry.add(probe)
-    assert registry._has_custom_intervals() is True
+    assert registry._polls_in_background() is True
 
 
-def test_has_custom_intervals_false():
+def test_polls_in_background_false():
     app = FastAPI()
     registry = HealthRegistry(app)
     registry.add(NoOpProbe(name="mem"))
-    assert registry._has_custom_intervals() is False
+    assert registry._polls_in_background() is False
 
 
 # ---------------------------------------------------------------------------

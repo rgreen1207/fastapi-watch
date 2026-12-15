@@ -1,5 +1,19 @@
 # Release Notes
 
+## Unreleased
+
+### What's New
+
+#### `poll_when_idle`: poll every probe without a dashboard open
+
+Probes on the registry-wide `poll_interval_ms` polled only while an SSE client was connected, so `/health/history`, the dashboard's graphs and state-change alerts stood still whenever nobody was watching. The only way around it was to set `poll_interval_ms` on every probe, including through `discover_routes(..., poll_interval_ms=...)`, `ws_probe_kwargs` and `watch_router()`, and a probe added later without it fell silent again. `HealthRegistry(app, poll_interval_ms=30_000, poll_when_idle=True)` now polls them all in the background from `set_started()` or the first health request, and keeps polling after the last stream client leaves. `set_poll_interval()` starts and stops it as the interval comes and goes. Keyword-only and off by default: an app whose probes make real calls keeps its current behavior.
+
+Polls are not traffic: no probe makes a request to the app, and `RequestMetricsMiddleware` leaves out the registry's own routes.
+
+#### `RequestMetricsMiddleware(exclude_paths=...)`
+
+The registry's own routes were never counted, but an app's own health-check route (`/health`, `/healthz`) was, so a load balancer checking every few seconds showed up as traffic and diluted latency and error rates. `exclude_paths` takes fnmatch globs matched against the per-route key and drops matching requests from the aggregate and the per-route breakdown. It works with `per_route=False` too.
+
 ## v1.8.1
 
 **Route monitoring fixes for included routers and mounted sub-applications, and documentation corrections.** Most important: `watch_router()` monitored nothing for a router whose routes come from its own `include_router()`, so those routes had no probes at all. Routes inside mounted sub-applications were never monitored either.

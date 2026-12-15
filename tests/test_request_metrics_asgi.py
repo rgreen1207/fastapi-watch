@@ -372,6 +372,82 @@ def test_health_routes_under_a_router_prefix_are_not_counted():
     assert set(_installed_middleware(app)._routes) == {"/api/ping"}
 
 
+def test_exclude_paths_drops_the_apps_own_health_check_from_every_count():
+    from fastapi import APIRouter
+
+    app = FastAPI()
+
+    @app.get("/health")
+    async def health():
+        return {}
+
+    @app.get("/ok")
+    async def ok():
+        return {}
+
+    internal = APIRouter()
+
+    @internal.get("/stats/{name}")
+    async def stats(name: str):
+        return {}
+
+    app.include_router(internal, prefix="/internal")
+    app.add_middleware(RequestMetricsMiddleware, exclude_paths=["/health", "/internal/*"])
+    client = TestClient(app)
+    for path in ("/health", "/internal/stats/a", "/ok", "/healthz-not-a-route"):
+        client.get(path)
+
+    middleware = _installed_middleware(app)
+    assert middleware._aggregate.snapshot()["request_count"] == 2  # /ok and the 404
+    assert set(middleware._routes) == {"/ok", UNMATCHED_ROUTE}
+
+
+def test_exclude_paths_without_per_route_still_excludes():
+    app = FastAPI()
+
+    @app.get("/health")
+    async def health():
+        return {}
+
+    app.add_middleware(RequestMetricsMiddleware, per_route=False, exclude_paths=["/health"])
+    client = TestClient(app)
+    client.get("/health")
+    client.get("/missing")
+
+    middleware = _installed_middleware(app)
+    assert middleware._aggregate.snapshot()["request_count"] == 1
+    assert middleware._routes == {}
+
+
+def test_exclude_paths_can_name_the_unmatched_bucket():
+    app = FastAPI()
+    app.add_middleware(RequestMetricsMiddleware, exclude_paths=[UNMATCHED_ROUTE])
+    TestClient(app).get("/scanner/probe.php")
+    assert _installed_middleware(app)._aggregate.snapshot()["request_count"] == 0
+
+
+def test_background_polls_are_not_counted_as_traffic():
+    app = FastAPI()
+
+    @app.get("/ok")
+    async def ok():
+        return {}
+
+    registry = HealthRegistry(app, poll_interval_ms=1000, poll_when_idle=True)
+    app.add_middleware(RequestMetricsMiddleware)
+    registry.add(RequestMetricsProbe(app))
+    registry.discover_routes()
+    with TestClient(app) as client:
+        client.get("/health/status")  # starts background polling; not counted itself
+        time.sleep(1.3)  # at least one background poll of every probe
+        probes = {p["name"]: p for p in client.get("/health/status").json()["probes"]}
+
+    assert {"request_metrics", "ok"} <= registry._probe_last_run.keys()  # polls ran
+    assert _installed_middleware(app)._aggregate.snapshot()["request_count"] == 0
+    assert probes["request_metrics"]["status"] == ProbeStatus.NO_DATA
+    assert probes["ok"]["status"] == ProbeStatus.NO_DATA
+
+
 # ---------------------------------------------------------------------------
 # Bounded route table and argument validation
 # ---------------------------------------------------------------------------

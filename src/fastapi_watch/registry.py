@@ -582,7 +582,7 @@ class HealthRegistry:
         poll_interval_ms: How often (ms) to re-run probes while a streaming client is
             connected (default ``60000``).  ``0`` / ``None`` = single-fetch mode.
             Values 1–999 are clamped to 1000.  Individual probes may override this
-            with their own ``poll_interval_ms``.
+            with their own ``poll_interval_ms``.  See *poll_when_idle*.
         logger: Optional :class:`logging.Logger` for warnings and probe exceptions.
         timezone: IANA timezone name for all timestamps (default ``"UTC"``).
         grace_period_ms: Hold ``/health/ready`` at ``503 {"status": "starting"}``
@@ -678,6 +678,14 @@ class HealthRegistry:
             *auth* credentials with scrypt, or is random per process for a
             callable *auth*; pass the same secret to every worker and replica to
             make a callable *auth*'s tokens valid across all of them.
+        poll_when_idle: Also poll probes on the registry-wide *poll_interval_ms*
+            in the background when no stream client is connected (keyword-only,
+            default ``False``), so history and alerts keep up while nobody has
+            the dashboard open.  Polling starts at ``set_started()`` or the first
+            health request.  It runs every probe on schedule, so leave it off if
+            a probe's check is expensive or calls a service you would rather not
+            hit around the clock; passive and route probes only snapshot stats
+            they already collected.  No effect in single-fetch mode.
 
     Example::
 
@@ -724,6 +732,7 @@ class HealthRegistry:
         alert_min_interval_s: float = 0.0,
         alert_dedupe_window_s: float | None = None,
         include_in_schema: bool = False,
+        poll_when_idle: bool = False,
     ) -> None:
         if probe_timeout is not None and probe_timeout <= 0:
             raise ValueError(f"probe_timeout must be positive or None, got {probe_timeout!r}")
@@ -773,6 +782,7 @@ class HealthRegistry:
             })
         self._probes: list[tuple[BaseProbe, bool]] = []
         self._poll_interval_ms: int | None = self._set_interval(poll_interval_ms)
+        self._poll_when_idle = poll_when_idle
 
         # Per-probe scheduling
         self._probe_last_run: dict[str, float] = {}
@@ -1396,7 +1406,7 @@ class HealthRegistry:
             # is enough.  Storage is left alone: storage.clear_latest() would also
             # delete the latest results of other apps and replicas sharing it.
             self._last_results.clear()
-            if not self._has_custom_intervals():
+            if not self._polls_in_background():
                 self._cancel_poll_task()
         elif self._active_connections > 0:
             self._cancel_poll_task()
@@ -1404,6 +1414,8 @@ class HealthRegistry:
                 self._poll_task = asyncio.get_running_loop().create_task(self._poll_loop())
             except RuntimeError:
                 pass
+        else:
+            self._ensure_background_polling()
 
     # ------------------------------------------------------------------
     # Probe execution
@@ -1869,19 +1881,26 @@ class HealthRegistry:
         last = self._probe_last_run.get(probe.name, -1.0)
         return last < 0 or (now - last) >= interval_s
 
-    def _has_custom_intervals(self) -> bool:
+    def _polls_in_background(self) -> bool:
+        """True if some probe polls without a stream client connected.
+
+        That is every probe under *poll_when_idle* (with a registry-wide
+        interval), else only probes with their own ``poll_interval_ms``.
+        """
+        if self._poll_when_idle and self._poll_interval_ms is not None:
+            return True
         return any(p.poll_interval_ms is not None for p, _ in self._probes)
 
     def _ensure_background_polling(self) -> None:
-        """Start the poll loop for probes with their own ``poll_interval_ms``.
+        """Start the poll loop for probes that poll in the background.
 
-        Those probes poll in the background whether or not a stream client is
-        connected.  This runs from ``set_started()`` and from every health
+        Those probes (see :meth:`_polls_in_background`) poll whether or not a
+        stream client is connected.  This runs from ``set_started()`` and from every health
         request, so polling starts at the first of those that has a running
         loop — previously it waited for the first SSE client, so background
         polling depended on whether anyone had opened the dashboard.
         """
-        if not self._has_custom_intervals() or self._shutting_down:
+        if not self._polls_in_background() or self._shutting_down:
             return
         if self._poll_task is not None and not self._poll_task.done():
             return
@@ -2006,12 +2025,12 @@ class HealthRegistry:
         # done() covers a loop that exited unexpectedly, so it is restarted rather
         # than leaving every later client without background polling.
         if self._active_connections == 1 and (self._poll_task is None or self._poll_task.done()):
-            if self._poll_interval_ms is not None or self._has_custom_intervals():
+            if self._poll_interval_ms is not None or self._polls_in_background():
                 self._poll_task = asyncio.create_task(self._poll_loop())
 
     async def _on_disconnect(self) -> None:
         self._active_connections -= 1
-        if self._active_connections == 0 and not self._has_custom_intervals():
+        if self._active_connections == 0 and not self._polls_in_background():
             self._cancel_poll_task()
 
     def _cancel_poll_task(self) -> None:
@@ -2187,12 +2206,13 @@ class HealthRegistry:
             try:
                 now = loop.time()
                 # Probes on the registry-wide interval poll only while a stream
-                # client is connected; the loop may be running for probes with
-                # their own interval, which poll regardless.
-                streaming = self._active_connections > 0
+                # client is connected, or always under poll_when_idle; the loop
+                # may be running for probes with their own interval, which poll
+                # regardless.
+                poll_all = self._active_connections > 0 or self._poll_when_idle
                 due = [
                     (p, c) for p, c in self._probes
-                    if (streaming or p.poll_interval_ms is not None) and self._is_probe_due(p, now)
+                    if (poll_all or p.poll_interval_ms is not None) and self._is_probe_due(p, now)
                 ]
                 if due:
                     await self._execute_probes(due)

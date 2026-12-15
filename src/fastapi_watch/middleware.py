@@ -5,6 +5,8 @@ Add :class:`RequestMetricsMiddleware` to your FastAPI app and pass the app to
 without decorating individual routes.
 """
 import asyncio
+import fnmatch
+import re
 import threading
 import time
 from collections import deque
@@ -250,6 +252,12 @@ class RequestMetricsMiddleware:
         max_routes: Most per-route entries kept (default ``500``).  Requests
             for further routes share one ``"<other>"`` entry — a backstop for
             apps whose route keys are not a fixed set.
+        exclude_paths: Route templates not to count at all, neither in the
+            aggregate nor per route; fnmatch glob patterns matched against the
+            same key as the per-route breakdown (``/health``, ``/internal/*``,
+            ``<unmatched>``).  Use it for the app's own health-check routes, so
+            a load balancer's checks do not count as traffic.  The registry's
+            own routes are never counted, with or without it.
 
     Raises:
         ValueError: If ``window_size`` or ``max_routes`` is not positive, or
@@ -275,6 +283,7 @@ class RequestMetricsMiddleware:
         ema_alpha: float = 0.1,
         min_error_status: int = 500,
         max_routes: int = 500,
+        exclude_paths: list[str] | None = None,
     ) -> None:
         if window_size <= 0:
             raise ValueError(f"window_size must be positive, got {window_size!r}")
@@ -292,6 +301,11 @@ class RequestMetricsMiddleware:
         self._routes: dict[str, _RouteStats] = {}
         self._routes_lock = threading.Lock()
         self._health_endpoints: dict[Any, bool] = {}
+        # One compiled alternation: a request costs a single match, not one per pattern.
+        self._excluded = (
+            re.compile("|".join(fnmatch.translate(pattern) for pattern in exclude_paths))
+            if exclude_paths else None
+        )
 
     def _get_or_create(self, path: str) -> _RouteStats:
         # Lock-free hit for known routes — the common case; dict reads are atomic.
@@ -367,12 +381,15 @@ class RequestMetricsMiddleware:
         end = time.perf_counter()
         if _is_health_route(scope, self._health_endpoints):
             return
+        key = _route_key(scope, entry_root_path) if self.per_route or self._excluded else ""
+        if self._excluded is not None and self._excluded.match(key):
+            return
         # Unrounded: snapshots round what they report, so recording need not.
         rtt_ms = (end - start) * 1000
         self._aggregate.record(status_code, rtt_ms, end)
 
         if self.per_route:
-            self._get_or_create(_route_key(scope, entry_root_path)).record(status_code, rtt_ms, end)
+            self._get_or_create(key).record(status_code, rtt_ms, end)
 
 
 # ---------------------------------------------------------------------------
