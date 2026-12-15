@@ -1,6 +1,15 @@
 # Release Notes
 
-## Unreleased
+## v1.8.3
+
+**Background polling without a dashboard open, and an app's own health-check route kept out of request metrics.** Both are opt-in; nothing changes until you pass the new arguments.
+
+### Upgrading: what you may see change
+
+No breaking changes. Both additions are keyword arguments that default to the old behavior: `HealthRegistry(poll_when_idle=False)` and `RequestMetricsMiddleware(exclude_paths=None)`. If you set `poll_when_idle=True`:
+
+- **History, graphs and alerts keep up with nobody watching.** `/health/history` gains an entry per probe every `poll_interval_ms`, around the clock, so it fills to `history_size` and stays there (120 results per probe by default).
+- **Every probe's check runs on schedule.** Passive probes (route, request-metrics, `HttpProbe`, `RedisProbe`, the database and `SMTPProbe` probes) only snapshot what they already collected. A probe that opens its own connection (`TCPProbe`, `KafkaProbe`, `MemcachedProbe`, `RabbitMQProbe`, `CeleryProbe`, or a custom `BaseProbe`) now does so every interval, not only while a stream is open.
 
 ### What's New
 

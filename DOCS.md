@@ -102,7 +102,7 @@ Pass `poll_when_idle=True` to poll every probe in the background, so history and
 registry = HealthRegistry(app, poll_interval_ms=30_000, poll_when_idle=True)
 ```
 
-It is off by default because it runs every probe's check on schedule, around the clock: leave it off if a probe calls a service you would rather not hit that often. Passive, route and request-metrics probes only snapshot what they already collected, so polling them costs microseconds and sends no requests. A poll is never counted as traffic: no probe makes a request to the app, and requests to the registry's own routes are left out of `RequestMetricsMiddleware`. In single-fetch mode (`poll_interval_ms=None`) it has no effect.
+It is off by default because it runs every probe's check on schedule, around the clock: leave it off if a probe that opens its own connection (`TCPProbe`, `KafkaProbe`, `MemcachedProbe`, `RabbitMQProbe`, `CeleryProbe`, or a custom `BaseProbe`) calls a service you would rather not hit that often. Passive probes (route, request-metrics, `HttpProbe`, `RedisProbe`, the database and `SMTPProbe` probes) only snapshot what they already collected, so polling them costs microseconds and sends no requests. A poll is never counted as traffic: no probe makes a request to the app, and requests to the registry's own routes are left out of `RequestMetricsMiddleware`. In single-fetch mode (`poll_interval_ms=None`) it has no effect.
 
 Each event is a JSON-encoded health report on a `data:` line:
 
@@ -1535,7 +1535,7 @@ registry.add(db_probe)
 
 | Probe | Extra | Key args | Details fields |
 |-------|-------|----------|----------------|
-| `RequestMetricsMiddleware` + `RequestMetricsProbe` | built-in | `per_route`, `max_routes`, `max_error_rate`, `max_avg_rtt_ms` | `request_count`, `error_count`, `error_rate`, `avg_rtt_ms`, `consecutive_errors`; + `routes` when `per_route=True` |
+| `RequestMetricsMiddleware` + `RequestMetricsProbe` | built-in | `per_route`, `max_routes`, `exclude_paths`, `max_error_rate`, `max_avg_rtt_ms` | `request_count`, `error_count`, `error_rate`, `avg_rtt_ms`, `consecutive_errors`; + `routes` when `per_route=True` |
 | `FastAPIRouteProbe` | built-in | `name`, `max_error_rate`, `max_avg_rtt_ms`, `min_error_status`, `slow_call_threshold_ms`, `cache_window_size`, `cache_time_window_s`, `cache_reporting`, `circuit_breaker_enabled`, `expose_error_messages` | `request_count`, `error_count`, `error_rate`, `consecutive_errors`, `last_status_code`, `last_rtt_ms`, `avg_rtt_ms`, `p50_rtt_ms`, `p95_rtt_ms`, `p99_rtt_ms`, `min_rtt_ms`, `max_rtt_ms`, `requests_per_minute`, `slow_calls`\*, `status_distribution`, `error_types`, `cache_hits`\*, `cache_misses`\*, `cache_maxsize`\*, `cache_currsize`\*, `last_error_at`\*, `last_success_at`\* |
 | `FastAPIWebSocketProbe` | built-in | `name`, `max_error_rate`, `min_active_connections` | `active_connections`, `total_connections`, `messages_received`, `messages_sent`, `error_count`, `error_rate`, `consecutive_errors`, `avg_duration_ms` |
 | `EventLoopProbe` | built-in | `warn_ms`, `fail_ms`, `sample_interval_ms` | `lag_ms`, `current_lag_ms` |

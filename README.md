@@ -122,6 +122,14 @@ async def lifespan(app):
 
 Auto-discovered probes use `GET /items/{id}` style descriptions so they're immediately recognizable in the dashboard.
 
+Probes on the registry's `poll_interval_ms` poll while a dashboard or status stream is open. To keep history and alerts current with nobody watching, poll in the background too:
+
+```python
+registry = HealthRegistry(app, poll_interval_ms=30_000, poll_when_idle=True)
+```
+
+Polls are not traffic: route probes report what real requests did and send none of their own. To keep your own health-check route (say `/health`, which a load balancer calls) out of request metrics, pass `app.add_middleware(RequestMetricsMiddleware, exclude_paths=["/health"])`.
+
 ### `watch_router` — monitor a specific router
 
 Scope monitoring to one router with its own tags, thresholds, and criticality. Call it after `app.include_router`.
