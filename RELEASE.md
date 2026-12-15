@@ -1,5 +1,17 @@
 # Release Notes
 
+## Unreleased
+
+### Dashboard
+
+#### Per-route metrics were out of sight on dashboards with many probes
+
+"Routes by traffic" was the last section of the page, after every probe row. An app with a few dozen route probes, most of them `no_data` until their first request, pushed it thousands of pixels down, so the per-route latency, error rate and throughput looked missing. It now sits directly under the status lanes.
+
+#### The filter box ignored route paths
+
+The filter matched only probe names. A route probe is named after its handler (`get_user`), and its path appears only in its description (`GET /users/{user_id}`), so typing a path matched nothing. The filter now matches a probe's description as well as its name, and narrows the routes section to paths that contain the text.
+
 ## v1.8.1
 
 **Route monitoring fixes for included routers and mounted sub-applications, and documentation corrections.** Most important: `watch_router()` monitored nothing for a router whose routes come from its own `include_router()`, so those routes had no probes at all. Routes inside mounted sub-applications were never monitored either.

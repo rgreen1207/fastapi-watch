@@ -178,6 +178,18 @@ const tests = {
     assert.strictEqual(h.fmtValue('ms', null), '—');
   },
 
+  matchesSearchChecksEveryTextCaseInsensitively() {
+    assert.strictEqual(h.matchesSearch('', ['anything']), true, 'no query matches everything');
+    assert.strictEqual(h.matchesSearch(undefined, []), true);
+    assert.strictEqual(h.matchesSearch('/users', ['get_user', 'GET /users/{id}']), true, 'found by description');
+    assert.strictEqual(h.matchesSearch('get_us', ['get_user', 'GET /users/{id}']), true, 'found by name');
+    assert.strictEqual(h.matchesSearch('/orders', ['get_user', 'GET /users/{id}']), false);
+    assert.strictEqual(h.matchesSearch('/users', ['get_user', null]), false, 'a missing description matches nothing');
+    assert.strictEqual(h.matchesSearch('get /', ['x', 'GET /users']), true, 'texts are lower-cased; the query already is');
+    assert.strictEqual(h.matchesSearch('é', ['/café']), true);
+    assert.strictEqual(h.matchesSearch('x', []), false);
+  },
+
   topRoutesByVolumeFromLatestBreakdown() {
     const pts = [
       { routes: { '/a': { request_count: 1 } } },

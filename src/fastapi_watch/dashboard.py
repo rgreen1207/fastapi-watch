@@ -352,7 +352,8 @@ def _current_probe(probe: ProbeResult) -> dict:
 def _lane(probe: ProbeResult) -> str:
     tags_attr = _e(",".join(probe.tags))
     return (
-        f'<div class="lane board-row" data-probe="{_e(probe.name)}" data-name="{_e(probe.name)}" data-tags="{tags_attr}">'
+        f'<div class="lane board-row" data-probe="{_e(probe.name)}" data-name="{_e(probe.name)}" '
+        f'data-description="{_e(probe.description or "")}" data-tags="{tags_attr}">'
         f'<div class="gutter"><span class="status-chip {probe.status.value}"></span>{_e(probe.name)}</div>'
         f'<div class="plot"><svg class="lane-svg" aria-hidden="true"></svg></div>'
         f"</div>"
@@ -402,7 +403,8 @@ def _probe_card(probe: ProbeResult) -> str:
 
     return (
         f'<section class="probe-card {probe.status.value} board-row" data-probe="{_e(probe.name)}" '
-        f'data-name="{_e(probe.name)}" data-tags="{tags_attr}" aria-label="{_e(probe.name)}">'
+        f'data-name="{_e(probe.name)}" data-description="{_e(probe.description or "")}" '
+        f'data-tags="{tags_attr}" aria-label="{_e(probe.name)}">'
         f'<div class="gutter">'
         f'<div class="probe-name-group"><div class="probe-name">{_e(probe.name)}</div>{description_html}{tags_html}</div>'
         f'<div class="probe-meta"><span class="badge badge-status {badge_cls}">{status_label}</span>{optional_badge}'
@@ -552,11 +554,11 @@ def _page_parts(
       <div class="board-row"><div class="gutter"></div><div class="plot"><svg class="axis-svg" aria-hidden="true"></svg></div></div>
       {lanes}
     </section>
+    <section class="routes" id="routes" hidden></section>
     <h2 class="section-title" id="probe-summary">Probes</h2>
     <div class="probe-grid">
 {cards}
     </div>
-    <section class="routes" id="routes" hidden></section>
     {_unregistered_html(unregistered or [])}
     {_glossary_html()}
     <div class="footer">
